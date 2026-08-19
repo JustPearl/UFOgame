@@ -133,13 +133,13 @@ export default function App() {
           <div className="cursor-pointer border-2 border-phos-400/40 bg-night-900/90 px-8 py-6 text-center"
             onClick={() => engineRef.current?.requestLock()}>
             <div className="font-type text-3xl text-phos-300">Click to raise the camera</div>
-            <div className="mt-2 font-lcd text-lg text-paper/60">MOUSE aim · LMB shoot · RMB zoom · ESC pause</div>
+            <div className="mt-2 font-lcd text-lg text-paper/60">MOUSE aim · LMB shoot · RMB zoom · WASD move · SHIFT sprint · ESC pause</div>
           </div>
         </div>
       )}
 
       {phase === "title" && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <TitleScreen
             onStart={startRun}
             onManual={() => { engineRef.current?.audio.init(); engineRef.current?.audio.ui(); setPhase("howto"); }}
@@ -148,15 +148,15 @@ export default function App() {
         </div>
       )}
       {phase === "howto" && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <ManualScreen onBack={() => { engineRef.current?.audio.uiBack(); setPhase("title"); }} />
         </div>
       )}
       {phase === "intro" && (
-        <div className="z-40"><NightIntro night={night} /></div>
+        <div className="absolute inset-0 z-40"><NightIntro night={night} /></div>
       )}
       {phase === "paused" && hud && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <PauseScreen
             onResume={() => engineRef.current?.resume()}
             onAbandon={() => { engineRef.current?.audio.uiBack(); engineRef.current?.abandon(); }}
@@ -166,12 +166,12 @@ export default function App() {
         </div>
       )}
       {phase === "summary" && summary && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <SummaryScreen summary={summary} onContinue={continueFromSummary} isLast={night >= 3} />
         </div>
       )}
       {phase === "gameover" && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <GameOverScreen
             totalScore={lastHud.current?.score ?? 0}
             night={night}
@@ -182,7 +182,7 @@ export default function App() {
         </div>
       )}
       {phase === "final" && (
-        <div className="z-40">
+        <div className="absolute inset-0 z-40">
           <FinalScreen
             totalScore={finalTotal.current}
             bestShots={bestShots}

@@ -9,6 +9,13 @@ import {
 
 type Mode = "attract" | "playing" | "paused";
 
+const MOVE_KEYS = new Set([
+  "KeyW", "KeyA", "KeyS", "KeyD",
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+]);
+
+const PLAY_RADIUS = 112;
+
 const BLANKS = [
   "Just moths and regret.",
   "Your thumb. Classic.",
@@ -37,6 +44,15 @@ export class Game {
   private fov = 62;
   private zoomHeld = false;
   private locked = false;
+  private lockAt = 0;
+
+  // movement
+  private pos = new THREE.Vector3(0, 0, 4);
+  private eyeY = 2.35;
+  private keys = new Set<string>();
+  private sprint = false;
+  private bobPhase = 0;
+  private stepPhase = 0;
 
   // run state
   private night = 1;
@@ -127,22 +143,47 @@ export class Game {
   private onKeyDown = (e: KeyboardEvent) => {
     if (e.code === "Space") {
       if (this.mode === "playing" && this.locked) { e.preventDefault(); this.shoot(); }
-    } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.zoomHeld = true;
-    else if (e.code === "KeyM") this.toggleMute();
+      return;
+    }
+    if (e.code === "KeyM") { this.toggleMute(); return; }
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") { this.sprint = true; return; }
+    if (MOVE_KEYS.has(e.code)) {
+      this.keys.add(e.code);
+      if (e.code.startsWith("Arrow")) e.preventDefault();
+    }
   };
   private onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.zoomHeld = false;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.sprint = false;
+    this.keys.delete(e.code);
   };
   private onLockChange = () => {
     this.locked = document.pointerLockElement === this.canvas;
-    if (!this.locked && this.mode === "playing") this.pause();
+    if (this.locked) {
+      this.lockAt = performance.now();
+      return;
+    }
+    // ignore lock refusals right after resume (browser cooldown) — the click-to-focus layer handles it
+    if (this.mode === "playing" && performance.now() - this.lockAt > 1000) this.pause();
   };
   private onBlur = () => { if (this.mode === "playing") this.pause(); };
 
   requestLock() {
     this.audio.init();
-    const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-    if (p && typeof p.catch === "function") p.catch(() => {});
+    const tryLock = (retries: number) => {
+      if (this.disposed) return;
+      try {
+        const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            // Chrome refuses re-lock for ~1.25s after ESC — retry quietly
+            if (retries > 0 && this.mode === "playing") window.setTimeout(() => tryLock(retries - 1), 380);
+          });
+        }
+      } catch {
+        if (retries > 0 && this.mode === "playing") window.setTimeout(() => tryLock(retries - 1), 380);
+      }
+    };
+    tryLock(6);
   }
 
   toggleMute() {
@@ -153,6 +194,8 @@ export class Game {
   /* ---------------- flow ---------------- */
   toAttract() {
     this.mode = "attract";
+    this.keys.clear();
+    this.sprint = false;
     this.audio.stopGeiger();
     this.clearEntities();
   }
@@ -185,6 +228,10 @@ export class Game {
     }
     this.yaw = 0.65;
     this.pitch = 0.1;
+    this.pos.set(0, 0, 4);
+    this.eyeY = 2.35;
+    this.keys.clear();
+    this.sprint = false;
     this.mode = "playing";
     this.audio.startAmbient();
     this.emitHud();
@@ -193,6 +240,8 @@ export class Game {
   pause() {
     if (this.mode !== "playing") return;
     this.mode = "paused";
+    this.keys.clear();
+    this.sprint = false;
     this.audio.stopGeiger();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.cbs.onPhase("paused");
@@ -200,8 +249,8 @@ export class Game {
 
   resume() {
     this.mode = "playing";
+    this.cbs.onPhase("playing"); // UI must unblock even if the browser refuses the lock
     this.requestLock();
-    this.cbs.onPhase("playing");
   }
 
   abandon() {
@@ -247,6 +296,55 @@ export class Game {
     this.camera.updateProjectionMatrix();
     const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
     this.camera.quaternion.setFromEuler(euler);
+
+    // ---- position: free roam while playing, slow drift in attract ----
+    if (this.mode === "playing") {
+      const f = (this.keys.has("KeyW") || this.keys.has("ArrowUp") ? 1 : 0) -
+        (this.keys.has("KeyS") || this.keys.has("ArrowDown") ? 1 : 0);
+      const st = (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
+        (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
+      const moving = f !== 0 || st !== 0;
+      if (moving) {
+        const spd = this.sprint ? 7.8 : 4.2;
+        const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+        let dx = -sy * f + cy * st;
+        let dz = -cy * f - sy * st;
+        const len = Math.hypot(dx, dz) || 1;
+        dx = (dx / len) * spd * dt;
+        dz = (dz / len) * spd * dt;
+        this.pos.x += dx;
+        this.pos.z += dz;
+        // push out of buildings / props
+        for (const c of this.world.colliders) {
+          const ox = c.hw + 0.55 - Math.abs(this.pos.x - c.x);
+          const oz = c.hd + 0.55 - Math.abs(this.pos.z - c.z);
+          if (ox > 0 && oz > 0) {
+            if (ox < oz) this.pos.x += ox * (this.pos.x >= c.x ? 1 : -1);
+            else this.pos.z += oz * (this.pos.z >= c.z ? 1 : -1);
+          }
+        }
+        const rr = Math.hypot(this.pos.x, this.pos.z);
+        if (rr > PLAY_RADIUS) {
+          this.pos.x *= PLAY_RADIUS / rr;
+          this.pos.z *= PLAY_RADIUS / rr;
+        }
+        // head bob + footsteps
+        this.bobPhase += dt * (this.sprint ? 11.5 : 7.6);
+        this.stepPhase += dt * (this.sprint ? 3.1 : 2.1);
+        if (this.stepPhase >= 1) {
+          this.stepPhase -= 1;
+          this.audio.footstep(this.sprint);
+        }
+      }
+      const targetY = 2.35 + (moving ? Math.sin(this.bobPhase) * 0.055 * (this.sprint ? 1.35 : 1) : 0);
+      this.eyeY += (targetY - this.eyeY) * Math.min(1, dt * 12);
+    } else if (this.mode === "attract") {
+      this.pos.x = Math.sin(t * 0.05) * 5;
+      this.pos.z = 4 + Math.cos(t * 0.05) * 2;
+      this.eyeY = 2.35 + Math.sin(t * 0.4) * 0.05;
+    }
+    this.camera.position.set(this.pos.x, this.eyeY, this.pos.z);
+    this.world.fx.update(t, dt);
 
     // ambient life: porch + lamp flicker
     this.world.porchLight.intensity = 1.35 + Math.sin(t * 0.9) * 0.1 + (Math.sin(t * 23.7) > 0.985 ? -0.9 : 0);
@@ -554,8 +652,9 @@ export class Game {
   }
 
   private emitHud() {
+    const cp = this.camera.position;
     const alerts = this.entities.map((e) => {
-      const a = Math.atan2(e.center.x, -e.center.z) * (180 / Math.PI);
+      const a = Math.atan2(e.center.x - cp.x, -(e.center.z - cp.z)) * (180 / Math.PI);
       return { bearing: (a + 360) % 360, kind: e.kind };
     });
     // crosshair lock check

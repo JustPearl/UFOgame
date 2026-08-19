@@ -218,7 +218,7 @@ export function Hud({ hud, shots, msg, flashKey, recoilKey }: {
         ) : hud.film <= 0 ? (
           <span className="hard-blink text-alarm">FILM EMPTY</span>
         ) : (
-          <span className="text-phos-300/40">[ LMB ] SHUTTER · [ RMB ] ZOOM</span>
+          <span className="text-phos-300/40">[ LMB ] SHUTTER · [ RMB ] ZOOM · [ WASD ] MOVE · [ SHIFT ] SPRINT</span>
         )}
       </div>
     </div>

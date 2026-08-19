@@ -6,6 +6,8 @@ export interface CornField {
   capacity: number;
 }
 
+export interface Collider { x: number; z: number; hw: number; hd: number }
+
 export interface WorldRefs {
   scene: THREE.Scene;
   corn: CornField;
@@ -18,6 +20,8 @@ export interface WorldRefs {
   windowMat: THREE.MeshBasicMaterial;
   flattenCircle: (cx: number, cz: number, radius: number, amount: number) => void;
   resetCorn: () => void;
+  colliders: Collider[];
+  fx: { update(t: number, dt: number): void };
 }
 
 const lambert = (color: number, opts: { emissive?: number; emissiveIntensity?: number } = {}) =>
@@ -136,6 +140,14 @@ export function buildWorld(): WorldRefs {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x0a1420, 36, 292);
   const moonDir = buildSky(scene);
+
+  // mutable ambient refs (assigned below, animated by fx)
+  let townBlink: THREE.MeshBasicMaterial | null = null;
+  let neonMat: THREE.MeshBasicMaterial | null = null;
+  let neonLight: THREE.PointLight | null = null;
+  let beaconMat: THREE.MeshBasicMaterial | null = null;
+  let beaconLight: THREE.PointLight | null = null;
+  let fan: THREE.Group | null = null;
 
   // lights
   scene.add(new THREE.AmbientLight(0x33455f, 0.85));
@@ -450,6 +462,337 @@ export function buildWorld(): WorldRefs {
     hill.position.set(Math.cos(a) * 245, -2, Math.sin(a) * 245);
     scene.add(hill);
   }
+  // nearer blue ridge layer
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.9;
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(42 + Math.random() * 30, 13 + Math.random() * 12, 6), lambert(0x0b1a2c));
+    hill.position.set(Math.cos(a) * 196, -2, Math.sin(a) * 196);
+    scene.add(hill);
+  }
+
+  // ---------- distant town glow (south-east horizon) ----------
+  {
+    const base = new THREE.Vector3(178, 0, 150);
+    const town = new THREE.Group();
+    town.position.copy(base);
+    town.lookAt(0, 0, 0);
+    scene.add(town);
+    const winColors = [0xffc47a, 0x9db4e8, 0xffc47a, 0xffa05a, 0x8de8c0];
+    for (let i = 0; i < 8; i++) {
+      const w = 5 + Math.random() * 7;
+      const h = 6 + Math.random() * 16;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6), lambert(0x0d1420));
+      b.position.set((i - 3.5) * 11 + Math.random() * 4, h / 2 - 1, Math.random() * 10 - 5);
+      town.add(b);
+      const nWin = 2 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < nWin; k++) {
+        const wm = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.9, 0.7),
+          new THREE.MeshBasicMaterial({ color: winColors[Math.floor(Math.random() * winColors.length)], fog: false })
+        );
+        wm.position.set(b.position.x + (Math.random() - 0.5) * (w - 1.5), 1.5 + Math.random() * (h - 3), 3.06);
+        town.add(wm);
+      }
+    }
+    // blinking red tower in town
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1, 30, 4), lambert(0x0d1420));
+    tb.position.set(12, 15, 4);
+    town.add(tb);
+    townBlink = new THREE.MeshBasicMaterial({ color: 0xff3344, fog: false });
+    const td = new THREE.Mesh(new THREE.SphereGeometry(0.9, 6, 5), townBlink);
+    td.position.set(12, 30.5, 4);
+    town.add(td);
+  }
+
+  // ---------- gas station (south-west field) ----------
+  const gas = new THREE.Group();
+  gas.position.set(-34, 0, 20);
+  gas.rotation.y = 0.45;
+  scene.add(gas);
+  for (const [px, pz] of [[-5.4, -3.2], [5.4, -3.2], [-5.4, 3.2], [5.4, 3.2]] as const) box(0.42, 5.2, 0.42, lambert(0x5c6672), px, 2.6, pz, gas);
+  box(13, 0.55, 8.4, lambert(0x7c3038), 0, 5.4, 0, gas);
+  const canopyGlow = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 7.2), new THREE.MeshBasicMaterial({ color: 0x39504a }));
+  canopyGlow.rotation.x = Math.PI / 2;
+  canopyGlow.position.y = 5.1;
+  gas.add(canopyGlow);
+  for (const px of [-2.2, 2.2]) {
+    box(1, 1.8, 0.8, lambert(0xa83232), px, 0.9, 0, gas);
+    box(0.72, 0.5, 0.06, new THREE.MeshBasicMaterial({ color: 0x1a2a26 }), px, 1.25, 0.44, gas);
+  }
+  const gasLight = new THREE.PointLight(0x9ad8c0, 0.7, 24, 1.8);
+  gasLight.position.set(0, 4.6, 0);
+  gas.add(gasLight);
+  box(5.4, 3.6, 4.4, lambert(0x49546a), -8.6, 1.8, -1, gas);
+  const officeWin = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ color: 0xffb46a }));
+  officeWin.position.set(-8.6, 2.1, 1.22);
+  gas.add(officeWin);
+  box(1.2, 2.4, 0.3, lambert(0x33404f), -6.9, 1.2, 1.2, gas);
+  neonMat = new THREE.MeshBasicMaterial({ color: 0xff5a76, fog: false });
+  box(3.4, 0.85, 0.18, neonMat, -8.6, 4.2, 1.2, gas);
+  neonLight = new THREE.PointLight(0xff5a76, 0.9, 20, 1.9);
+  neonLight.position.set(-8.6, 4.4, 2.2);
+  gas.add(neonLight);
+
+  // ---------- little church (west) ----------
+  const church = new THREE.Group();
+  church.position.set(-88, 0, -18);
+  church.rotation.y = 1.05;
+  scene.add(church);
+  box(7, 5, 11, lambert(0x878d96), 0, 2.5, 0, church);
+  prismRoof(8.2, 3.2, 12.4, lambert(0x3a4149), 0, 6.5, 0, church);
+  box(2.5, 8.4, 2.5, lambert(0x878d96), 0, 4.2, 6.6, church);
+  const steeple = new THREE.Mesh(new THREE.ConeGeometry(2, 3.8, 4), lambert(0x3a4149));
+  steeple.rotation.y = Math.PI / 4;
+  steeple.position.set(0, 10.2, 6.6);
+  church.add(steeple);
+  box(0.18, 1.7, 0.18, lambert(0xc9cdd4), 0, 12.8, 6.6, church);
+  box(0.9, 0.18, 0.18, lambert(0xc9cdd4), 0, 13.1, 6.6, church);
+  const churchWin = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.4), new THREE.MeshBasicMaterial({ color: 0xffc47a }));
+  churchWin.position.set(0, 2.4, 7.87);
+  church.add(churchWin);
+  const rose = new THREE.Mesh(new THREE.CircleGeometry(0.7, 10), new THREE.MeshBasicMaterial({ color: 0x9db4e8 }));
+  rose.position.set(0, 5.9, 7.87);
+  church.add(rose);
+
+  // ---------- radio mast (east) ----------
+  const mast = new THREE.Group();
+  mast.position.set(84, 0, 34);
+  scene.add(mast);
+  const mastBody = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.25, 34, 4), lambert(0x424c58));
+  mastBody.position.y = 17;
+  mast.add(mastBody);
+  for (const my of [8, 16, 24]) {
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(3.4 - my * 0.06, 0.22, 3.4 - my * 0.06), lambert(0x424c58));
+    ring.position.y = my;
+    ring.rotation.y = Math.PI / 4;
+    mast.add(ring);
+  }
+  beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2233, fog: false });
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), beaconMat);
+  beacon.position.y = 34.6;
+  mast.add(beacon);
+  beaconLight = new THREE.PointLight(0xff3344, 0, 26, 2);
+  beaconLight.position.y = 34.6;
+  mast.add(beaconLight);
+  const guyMat = new THREE.LineBasicMaterial({ color: 0x2a333f });
+  for (let gi = 0; gi < 3; gi++) {
+    const ga = (gi / 3) * Math.PI * 2 + 0.5;
+    const gg = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 33, 0),
+      new THREE.Vector3(Math.cos(ga) * 13, 0.2, Math.sin(ga) * 13),
+    ]);
+    mast.add(new THREE.Line(gg, guyMat));
+  }
+
+  // ---------- machine shed ----------
+  const shed = new THREE.Group();
+  shed.position.set(28, 0, -4);
+  scene.add(shed);
+  box(7, 4, 5.5, lambert(0x4f5a46), 0, 2, 0, shed);
+  prismRoof(7.9, 1.9, 6.3, lambert(0x333b2f), 0, 4.9, 0, shed);
+  box(4.6, 3, 0.2, new THREE.MeshBasicMaterial({ color: 0x0a0d0a }), 0, 1.5, 2.78, shed);
+
+  // ---------- tractor ----------
+  const tractor = new THREE.Group();
+  tractor.position.set(66, 0, -44);
+  tractor.rotation.y = 2.2;
+  scene.add(tractor);
+  box(2, 1.5, 3.6, lambert(0x54703c), 0, 1.25, 0, tractor);
+  box(1.7, 1.2, 1.5, lambert(0x47602f), 0, 2.5, -0.6, tractor);
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.6, 5), lambert(0x3a3f44));
+  stack.position.set(0.6, 2.8, 1.1);
+  tractor.add(stack);
+  for (const side of [-1, 1]) {
+    const rear = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.5, 9), lambert(0x181818));
+    rear.rotation.z = Math.PI / 2;
+    rear.position.set(side * 1.35, 1.05, -0.9);
+    tractor.add(rear);
+    const front = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 8), lambert(0x181818));
+    front.rotation.z = Math.PI / 2;
+    front.position.set(side * 1.15, 0.55, 1.25);
+    tractor.add(front);
+  }
+
+  // ---------- hay rolls + scarecrow + sign + windmill ----------
+  const hayMat = lambert(0x8a7a42);
+  const rollGeo = new THREE.CylinderGeometry(1.15, 1.15, 1.7, 9);
+  for (const [hx, hz, hr] of [[72, -14.5, 0.4], [74.4, -16.8, 1.1], [71.4, -17.8, 2.4]] as const) {
+    const roll = new THREE.Mesh(rollGeo, hayMat);
+    roll.rotation.z = Math.PI / 2;
+    roll.rotation.y = hr;
+    roll.position.set(hx, 1.15, hz);
+    scene.add(roll);
+  }
+
+  const scare = new THREE.Group();
+  scare.position.set(-38, 0, -30);
+  scare.rotation.z = 0.06;
+  scene.add(scare);
+  const scarePost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 5), lambert(0x3c2e20));
+  scarePost.position.y = 1.7;
+  scare.add(scarePost);
+  box(2.2, 0.16, 0.16, lambert(0x3c2e20), 0, 2.6, 0, scare);
+  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.55, 1.5, 6), lambert(0x6a4a3a));
+  coat.position.y = 2.2;
+  scare.add(coat);
+  const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.34, 7, 6), lambert(0xc9a86a));
+  sHead.position.y = 3.2;
+  scare.add(sHead);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.5, 7), lambert(0x3a3226));
+  hat.position.y = 3.6;
+  scare.add(hat);
+
+  const sign = new THREE.Group();
+  sign.position.set(16, 0, -10.2);
+  scene.add(sign);
+  box(0.16, 2.4, 0.16, lambert(0x55605c), 0, 1.2, 0, sign);
+  const diamond = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 0.08), lambert(0xc9a832));
+  diamond.rotation.z = Math.PI / 4;
+  diamond.position.y = 2.5;
+  sign.add(diamond);
+
+  const mill = new THREE.Group();
+  mill.position.set(-18, 0, 28);
+  scene.add(mill);
+  for (const [lx, lz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]] as const) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 8.4, 4), lambert(0x4a5560));
+    leg.position.set(lx * 0.72, 4.2, lz * 0.72);
+    leg.rotation.z = lx * 0.14;
+    leg.rotation.x = -lz * 0.14;
+    mill.add(leg);
+  }
+  fan = new THREE.Group();
+  fan.position.y = 8.8;
+  mill.add(fan);
+  const bladeGeo = new THREE.BoxGeometry(0.16, 3.4, 0.5);
+  for (let bi = 0; bi < 8; bi++) {
+    const blade = new THREE.Mesh(bladeGeo, lambert(0x8a949e));
+    blade.position.y = 1.7;
+    const holder = new THREE.Group();
+    holder.rotation.z = (bi / 8) * Math.PI * 2;
+    holder.add(blade);
+    fan.add(holder);
+  }
+  const fanHub = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 5), lambert(0x5a646e));
+  fan.add(fanHub);
+  box(0.14, 0.14, 2.2, lambert(0x8a949e), 0, 8.8, -1.3, mill);
+  mill.lookAt(new THREE.Vector3(0, 0, 0));
+
+  // ---------- drifting clouds ----------
+  const clouds: THREE.Mesh[] = [];
+  for (let ci = 0; ci < 6; ci++) {
+    const cm = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 9, 6),
+      new THREE.MeshBasicMaterial({ color: 0x0d1522, transparent: true, opacity: 0.42, depthWrite: false })
+    );
+    const ca = Math.random() * Math.PI * 2;
+    const cr = 110 + Math.random() * 110;
+    cm.position.set(Math.cos(ca) * cr, 88 + Math.random() * 40, Math.sin(ca) * cr);
+    cm.scale.set(24 + Math.random() * 18, 4 + Math.random() * 2.5, 13 + Math.random() * 8);
+    scene.add(cm);
+    clouds.push(cm);
+  }
+
+  // ---------- fireflies near corn & pasture ----------
+  const ffCount = 26;
+  const ffPos = new Float32Array(ffCount * 3);
+  for (let fi = 0; fi < ffCount; fi++) {
+    const nearCorn = fi < 15;
+    const cx = nearCorn ? cornCenter.x : 48;
+    const cz = nearCorn ? cornCenter.y : -22;
+    ffPos[fi * 3] = cx + (Math.random() - 0.5) * (nearCorn ? 30 : 30);
+    ffPos[fi * 3 + 1] = 0.6 + Math.random() * 2.4;
+    ffPos[fi * 3 + 2] = cz + (Math.random() - 0.5) * (nearCorn ? 30 : 16);
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute("position", new THREE.BufferAttribute(ffPos, 3));
+  const ffMat = new THREE.PointsMaterial({
+    color: 0xd8ff9a, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.7,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const fireflies = new THREE.Points(ffGeo, ffMat);
+  scene.add(fireflies);
+
+  // ---------- shooting star ----------
+  const streak = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.5, 16),
+    new THREE.MeshBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+  );
+  streak.visible = false;
+  scene.add(streak);
+
+  // ---------- colliders (axis-aligned approximations) ----------
+  const colliders: Collider[] = [
+    { x: 38, z: -36, hw: 6.4, hd: 7.2 },   // farmhouse + porch
+    { x: 60, z: -56, hw: 7.6, hd: 6.8 },   // barn
+    { x: 46, z: -66, hw: 3.1, hd: 3.1 },   // silo
+    { x: 17, z: -22, hw: 2.9, hd: 2.9 },   // truck
+    { x: 7.5, z: -9, hw: 0.6, hd: 0.6 },   // street lamp
+    { x: 11, z: -11.4, hw: 0.7, hd: 0.7 }, // mailbox
+    { x: -78, z: 46, hw: 4.2, hd: 4.2 },   // water tower
+    { x: -34, z: 20, hw: 8.4, hd: 5.4 },   // gas station
+    { x: -88, z: -18, hw: 4.6, hd: 6.6 },  // church
+    { x: 84, z: 34, hw: 1.7, hd: 1.7 },    // radio mast
+    { x: 28, z: -4, hw: 4, hd: 3.2 },      // machine shed
+    { x: 66, z: -44, hw: 2.4, hd: 2.4 },   // tractor
+    { x: 72.6, z: -16.2, hw: 2.8, hd: 2.8 }, // hay rolls
+    { x: -18, z: 28, hw: 1.9, hd: 1.9 },   // windmill
+  ];
+
+  // ---------- ambient fx ----------
+  let shootTimer = 9;
+  let shootLife = 0;
+  const shootVel = new THREE.Vector3();
+  const fx = {
+    update(t: number, dt: number) {
+      // clouds drift
+      for (const c of clouds) {
+        c.position.x += dt * 1.1;
+        if (c.position.x > 260) c.position.x = -260;
+      }
+      // fireflies pulse & sway
+      ffMat.opacity = 0.28 + 0.5 * (0.5 + 0.5 * Math.sin(t * 2.1)) * (0.55 + 0.45 * Math.sin(t * 7.9));
+      fireflies.position.y = Math.sin(t * 1.3) * 0.3;
+      fireflies.rotation.y = Math.sin(t * 0.21) * 0.05;
+      // windmill
+      if (fan) fan.rotation.z -= dt * (0.7 + 0.4 * Math.sin(t * 0.3));
+      // neon sign sputter
+      if (neonMat) {
+        const sputter = Math.sin(t * 37.7) > 0.965 || Math.sin(t * 3.1) > 0.995;
+        neonMat.color.setHex(sputter ? 0x4a1a26 : 0xff5a76);
+        if (neonLight) neonLight.intensity = sputter ? 0.1 : 0.85;
+      }
+      // radio mast beacon
+      if (beaconMat) {
+        const on = Math.sin(t * 2.4) > 0.2;
+        beaconMat.color.setHex(on ? 0xff2233 : 0x331116);
+        if (beaconLight) beaconLight.intensity = on ? 1.2 : 0;
+      }
+      // town blinker
+      if (townBlink) townBlink.color.setHex(Math.sin(t * 1.7 + 2) > 0.55 ? 0xff3344 : 0x2a1116);
+      // shooting stars
+      const smat = streak.material as THREE.MeshBasicMaterial;
+      if (shootLife > 0) {
+        shootLife -= dt;
+        streak.position.addScaledVector(shootVel, dt);
+        smat.opacity = Math.max(0, Math.min(0.9, shootLife * 2));
+        if (shootLife <= 0) streak.visible = false;
+      } else {
+        shootTimer -= dt;
+        if (shootTimer <= 0) {
+          shootTimer = 13 + Math.random() * 16;
+          shootLife = 1.1;
+          const a = Math.random() * Math.PI * 2;
+          streak.position.set(Math.cos(a) * 210, 95 + Math.random() * 60, Math.sin(a) * 210);
+          const dirA = a + Math.PI / 2 + (Math.random() - 0.5);
+          shootVel.set(Math.cos(dirA) * 90, -(25 + Math.random() * 25), Math.sin(dirA) * 90);
+          streak.lookAt(streak.position.clone().add(shootVel));
+          streak.visible = true;
+          smat.opacity = 0.9;
+        }
+      }
+    },
+  };
 
   return {
     scene,
@@ -463,5 +806,7 @@ export function buildWorld(): WorldRefs {
     windowMat,
     flattenCircle,
     resetCorn,
+    colliders,
+    fx,
   };
 }

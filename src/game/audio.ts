@@ -40,6 +40,24 @@ export class AudioMan {
     }
   }
 
+  footstep(sprint = false) {
+    if (!this.ctx || !this.master || !this.noiseBuf || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = (sprint ? 1.3 : 0.95) * (0.88 + Math.random() * 0.24);
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = sprint ? 320 : 230;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(sprint ? 0.09 : 0.055, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 1.2, 0.09);
+    src.stop(t + 0.12);
+  }
+
   /* ---------------- ambience ---------------- */
 
   startAmbient() {

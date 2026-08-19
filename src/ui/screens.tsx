@@ -70,7 +70,7 @@ export function TitleScreen({ onStart, onManual, highScore }: { onStart: () => v
             VIGIL '94
           </h1>
           <div className="mx-auto mt-3 max-w-md font-mono2 text-sm text-paper/70">
-            Three nights. One tripod. A Polaroid that has seen things you haven't — yet.
+            Three nights. One Polaroid. The whole county to wander — and it wanders back.
           </div>
         </div>
 
@@ -85,7 +85,7 @@ export function TitleScreen({ onStart, onManual, highScore }: { onStart: () => v
           ) : (
             <span className="text-phos-300/50">NO EVIDENCE ON FILE</span>
           )}
-          <div className="mt-2 text-phos-300/40">headphones recommended · mouse + right-click to zoom</div>
+          <div className="mt-2 text-phos-300/40">headphones recommended · WASD walk · RMB zoom · LMB shutter</div>
         </div>
       </div>
 
@@ -110,9 +110,11 @@ export function ManualScreen({ onBack }: { onBack: () => void }) {
         <div className="font-lcd text-sm tracking-[0.4em] text-alarm">EYES ONLY</div>
         <h2 className="font-type text-4xl text-phos-300">Field Manual — Night Watch</h2>
         <div className="mt-5 space-y-0.5">
-          <Row k="MOUSE" v="Aim the camera. The county turns around you; you stay on your gravel patch." />
+          <Row k="MOUSE" v="Aim the camera. The whole county turns around you." />
+          <Row k="WASD / ARROWS" v="Walk the property. Get closer to the corn, the pasture, the road — whatever you dare." />
+          <Row k="SHIFT" v="Sprint. Useful for reaching a landing site before the lights leave. Not useful for staying calm." />
           <Row k="LEFT CLICK / SPACE" v="Fire the shutter. Each exposure costs one frame of film and takes a moment to develop." />
-          <Row k="RIGHT CLICK / SHIFT" v="Zoom the lens (2.4×). Distant contacts score far better through a zoomed lens — close ones worse." />
+          <Row k="RIGHT CLICK (HOLD)" v="Zoom the lens (2.4×). Distant contacts score far better through a zoomed lens — close ones worse." />
           <Row k="M" v="Mute the radio and the night." />
           <Row k="ESC" v="Pause. The phenomena will wait. Probably." />
         </div>
@@ -176,7 +178,7 @@ export function PauseScreen({ onResume, onAbandon, muted, onMute }: { onResume: 
           <button className="btn-night btn-amber" onClick={onMute}>{muted ? "Unmute the night" : "Mute the night"}</button>
           <button className="btn-night btn-ghost" onClick={onAbandon}>Abandon investigation</button>
         </div>
-        <p className="mt-6 font-lcd text-base text-phos-300/50">MOUSE aim · LMB shoot · RMB zoom · M mute</p>
+        <p className="mt-6 font-lcd text-base text-phos-300/50">MOUSE aim · LMB shoot · RMB zoom · WASD move · SHIFT sprint · M mute</p>
       </div>
     </div>
   );
