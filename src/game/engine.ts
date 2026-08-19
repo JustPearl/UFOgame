@@ -222,10 +222,10 @@ export class Game {
     for (const c of this.world.cows) {
       c.visible = true;
       c.position.copy(c.userData.home as THREE.Vector3);
-      c.position.y = 0;
-      c.rotation.set(0, Math.random() * Math.PI * 2, 0);
-      c.userData.abducted = false;
-    }
+        c.position.y = 0;
+        c.rotation.set(0, Math.random() * Math.PI * 2, 0);
+        c.userData.homeRot = c.rotation.y;
+        c.userData.abducted = false;    }
     this.yaw = 0.65;
     this.pitch = 0.1;
     this.pos.set(0, 0, 4);
@@ -374,6 +374,7 @@ export class Game {
         c.visible = true;
         c.position.y = 0;
         c.rotation.z = 0;
+        c.userData.homeRot = c.rotation.y;
         this.notify("Bessie wandered home. She will not discuss it.", "good");
         this.audio.cowMoo();
       }

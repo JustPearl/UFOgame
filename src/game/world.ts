@@ -50,10 +50,10 @@ function buildSky(scene: THREE.Scene) {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      top: { value: new THREE.Color(0x02030a) },
-      mid: { value: new THREE.Color(0x0a1728) },
-      horizon: { value: new THREE.Color(0x16333f) },
-      glow: { value: new THREE.Color(0x3d3547) },
+      top: { value: new THREE.Color(0x050a1c) },
+      mid: { value: new THREE.Color(0x122844) },
+      horizon: { value: new THREE.Color(0x245064) },
+      glow: { value: new THREE.Color(0x504768) },
     },
     vertexShader: `
       varying vec3 vPos;
@@ -87,7 +87,7 @@ function buildSky(scene: THREE.Scene) {
     pos[i * 3] = Math.cos(az) * Math.cos(el) * r;
     pos[i * 3 + 1] = Math.sin(el) * r;
     pos[i * 3 + 2] = Math.sin(az) * Math.cos(el) * r;
-    const b = 0.45 + Math.random() * 0.55;
+    const b = 0.55 + Math.random() * 0.45;
     const warm = Math.random() < 0.18;
     col[i * 3] = b * (warm ? 1 : 0.82);
     col[i * 3 + 1] = b * (warm ? 0.9 : 0.88);
@@ -102,8 +102,8 @@ function buildSky(scene: THREE.Scene) {
   // moon + halo
   const moonDir = new THREE.Vector3(Math.sin(0.62) * Math.cos(0.66), Math.sin(0.66), -Math.cos(0.62) * Math.cos(0.66));
   const moon = new THREE.Mesh(
-    new THREE.CircleGeometry(15, 24),
-    new THREE.MeshBasicMaterial({ color: 0xe9edf7, fog: false })
+    new THREE.CircleGeometry(19, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf2f5ff, fog: false })
   );
   moon.position.copy(moonDir).multiplyScalar(272);
   moon.lookAt(0, 0, 0);
@@ -129,16 +129,21 @@ function buildSky(scene: THREE.Scene) {
   grad.addColorStop(1, "rgba(120,140,200,0)");
   hctx.fillStyle = grad;
   hctx.fillRect(0, 0, 128, 128);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(haloCanvas), fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const haloTex = new THREE.CanvasTexture(haloCanvas);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.position.copy(moon.position).multiplyScalar(0.99);
-  halo.scale.setScalar(110);
+  halo.scale.setScalar(185);
   scene.add(halo);
+  const halo2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, fog: false, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo2.position.copy(moon.position).multiplyScalar(0.985);
+  halo2.scale.setScalar(360);
+  scene.add(halo2);
   return moonDir;
 }
 
 export function buildWorld(): WorldRefs {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0a1420, 36, 292);
+  scene.fog = new THREE.Fog(0x142b40, 46, 335);
   const moonDir = buildSky(scene);
 
   // mutable ambient refs (assigned below, animated by fx)
@@ -149,31 +154,128 @@ export function buildWorld(): WorldRefs {
   let beaconLight: THREE.PointLight | null = null;
   let fan: THREE.Group | null = null;
 
-  // lights
-  scene.add(new THREE.AmbientLight(0x33455f, 0.85));
-  const moonLight = new THREE.DirectionalLight(0x9db4e8, 1.05);
+  // lights — a generous moonlit night
+  scene.add(new THREE.AmbientLight(0x587496, 1.15));
+  scene.add(new THREE.HemisphereLight(0xa9c2ff, 0x263f2b, 0.9));
+  const moonLight = new THREE.DirectionalLight(0xc2d8ff, 2.1);
   moonLight.position.copy(moonDir).multiplyScalar(100);
   scene.add(moonLight);
 
+  // visible moonshaft — a soft column of pale light falling from the moon
+  const shaftMat = new THREE.MeshBasicMaterial({ color: 0xa6c4ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const shaft = new THREE.Mesh(new THREE.ConeGeometry(78, 200, 20, 1, true), shaftMat);
+  shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), moonDir);
+  shaft.position.copy(moonDir).multiplyScalar(112);
+  scene.add(shaft);
+
   // ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(320, 40), lambert(0x0e1c14));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(320, 40), lambert(0x1b3626));
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
   // mottled patches
   for (let i = 0; i < 22; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 14 + Math.random() * 130;
-    const p = new THREE.Mesh(new THREE.CircleGeometry(3 + Math.random() * 7, 7), lambert(Math.random() < 0.5 ? 0x0b1710 : 0x12241a));
+    const p = new THREE.Mesh(new THREE.CircleGeometry(3 + Math.random() * 7, 7), lambert(Math.random() < 0.5 ? 0x13291b : 0x22422c));
     p.rotation.x = -Math.PI / 2;
     p.position.set(Math.cos(a) * r, 0.015, Math.sin(a) * r);
     scene.add(p);
   }
 
   // gravel shoulder where the watcher stands
-  const gravel = new THREE.Mesh(new THREE.CircleGeometry(7, 12), lambert(0x2c2a22));
+  const gravel = new THREE.Mesh(new THREE.CircleGeometry(7, 12), lambert(0x38352b));
   gravel.rotation.x = -Math.PI / 2;
   gravel.position.set(0, 0.02, 4);
   scene.add(gravel);
+
+  // moonlight pools — broad pale glades where the moon gets through
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0x93baff, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const [px, pz, pr] of [[-20, 18, 20], [32, -30, 16], [-56, -40, 22], [62, 22, 18], [0, 62, 24], [86, -48, 14]] as const) {
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(pr, 20), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(px, 0.031, pz);
+    scene.add(pool);
+  }
+
+  // ---------- ground cover: grass, weeds, rocks, bushes ----------
+  const gd = new THREE.Object3D();
+  const gc = new THREE.Color();
+
+  // grass tufts — short cones scattered across the county
+  const grassGeo = new THREE.ConeGeometry(0.16, 0.85, 4);
+  grassGeo.translate(0, 0.42, 0);
+  const grassCount = 1500;
+  const grass = new THREE.InstancedMesh(grassGeo, lambert(0xffffff), grassCount);
+  let gi = 0;
+  while (gi < grassCount) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 5 + Math.random() * 102;
+    const gx = Math.cos(a) * r, gz = Math.sin(a) * r;
+    if (Math.abs(gz + 14) < 5) continue; // keep the road clear
+    gd.position.set(gx, 0, gz);
+    gd.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * Math.PI, (Math.random() - 0.5) * 0.3);
+    const s = 0.6 + Math.random() * 1.1;
+    gd.scale.set(s, s * (0.7 + Math.random() * 0.9), s);
+    gd.updateMatrix();
+    grass.setMatrixAt(gi, gd.matrix);
+    const warm = Math.random();
+    gc.setHex(warm < 0.2 ? 0x55793a : warm < 0.55 ? 0x39653a : 0x2f5a33);
+    gc.multiplyScalar(0.8 + Math.random() * 0.45);
+    grass.setColorAt(gi, gc);
+    gi++;
+  }
+  grass.instanceMatrix.needsUpdate = true;
+  if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  scene.add(grass);
+
+  // tall weeds, sparse
+  const weedGeo = new THREE.ConeGeometry(0.3, 2.1, 5);
+  weedGeo.translate(0, 1.05, 0);
+  const weeds = new THREE.InstancedMesh(weedGeo, lambert(0x38592f), 90);
+  for (let i = 0; i < 90; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 10 + Math.random() * 95;
+    gd.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    gd.rotation.set((Math.random() - 0.5) * 0.2, Math.random() * Math.PI, (Math.random() - 0.5) * 0.2);
+    const s = 0.7 + Math.random() * 0.9;
+    gd.scale.set(s, s, s);
+    gd.updateMatrix();
+    weeds.setMatrixAt(i, gd.matrix);
+  }
+  weeds.instanceMatrix.needsUpdate = true;
+  scene.add(weeds);
+
+  // rocks
+  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  const rocks = new THREE.InstancedMesh(rockGeo, lambert(0x4a545e), 34);
+  for (let i = 0; i < 34; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 12 + Math.random() * 96;
+    const s = 0.25 + Math.random() * 0.9;
+    gd.position.set(Math.cos(a) * r, s * 0.35, Math.sin(a) * r);
+    gd.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    gd.scale.set(s * (0.8 + Math.random() * 0.5), s * 0.7, s * (0.8 + Math.random() * 0.5));
+    gd.updateMatrix();
+    rocks.setMatrixAt(i, gd.matrix);
+  }
+  rocks.instanceMatrix.needsUpdate = true;
+  scene.add(rocks);
+
+  // low bushes hugging the land
+  const bushGeo = new THREE.IcosahedronGeometry(1, 0);
+  const bushes = new THREE.InstancedMesh(bushGeo, lambert(0x1e4a2e), 55);
+  for (let i = 0; i < 55; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 16 + Math.random() * 92;
+    const s = 0.7 + Math.random() * 1.3;
+    gd.position.set(Math.cos(a) * r, s * 0.45, Math.sin(a) * r);
+    gd.rotation.set(0, Math.random() * Math.PI, 0);
+    gd.scale.set(s * 1.3, s * 0.8, s * 1.2);
+    gd.updateMatrix();
+    bushes.setMatrixAt(i, gd.matrix);
+  }
+  bushes.instanceMatrix.needsUpdate = true;
+  scene.add(bushes);
 
   // road (runs east-west at z = -14)
   const road = new THREE.Mesh(new THREE.PlaneGeometry(460, 7.5), lambert(0x221b13));
@@ -187,11 +289,44 @@ export function buildWorld(): WorldRefs {
     scene.add(rut);
   }
   // driveway to the farmhouse
-  const drive = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 20), lambert(0x241d15));
+  const drive = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 20), lambert(0x2e271d));
   drive.rotation.x = -Math.PI / 2;
   drive.position.set(24, 0.035, -24);
   drive.rotation.z = Math.PI / 2 * 0;
   scene.add(drive);
+
+  // puddles catching the moon
+  const puddleGlints: THREE.MeshBasicMaterial[] = [];
+  for (const [px, pz, pr] of [[-16, -5, 3.4], [36, 7, 2.6], [72, -34, 3.0], [-7, 32, 2.2], [52, 40, 2.7]] as const) {
+    const water = new THREE.Mesh(new THREE.CircleGeometry(pr, 14), new THREE.MeshBasicMaterial({ color: 0x2c5578, transparent: true, opacity: 0.92 }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(px, 0.04, pz);
+    scene.add(water);
+    const glintMat = new THREE.MeshBasicMaterial({ color: 0xa8d0f0, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false });
+    const glint = new THREE.Mesh(new THREE.CircleGeometry(pr * 0.55, 14), glintMat);
+    glint.rotation.x = -Math.PI / 2;
+    glint.position.set(px, 0.05, pz);
+    scene.add(glint);
+    puddleGlints.push(glintMat);
+  }
+
+  // worn dirt paths — chains of soft patches along a bezier
+  const dirtMat = lambert(0x332b1f);
+  const dirtPath = (x0: number, z0: number, x1: number, z1: number, cx: number, cz: number, n: number) => {
+    for (let i = 0; i <= n; i++) {
+      const tt = i / n;
+      const u = 1 - tt;
+      const px = u * u * x0 + 2 * u * tt * cx + tt * tt * x1;
+      const pz = u * u * z0 + 2 * u * tt * cz + tt * tt * z1;
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(1.1 + Math.random() * 0.9, 7), dirtMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(px + (Math.random() - 0.5) * 0.7, 0.028, pz + (Math.random() - 0.5) * 0.7);
+      scene.add(patch);
+    }
+  };
+  dirtPath(38, -31, 26, -18.6, 33, -24, 12); // farmhouse door to the road
+  dirtPath(0, 4, -42, -30, -14, -16, 16); // the watcher's usual route to the corn
+  dirtPath(7.5, -9, 58, -18, 30, -12.4, 18); // along the road shoulder to the pasture
 
   // ---------- farmhouse ----------
   const house = new THREE.Group();
@@ -300,6 +435,32 @@ export function buildWorld(): WorldRefs {
   lampLight.position.set(-1.8, 6.4, 0);
   lamp.add(lampLight);
 
+  // moths batting around the lamp bulb
+  const mothMat = new THREE.MeshBasicMaterial({ color: 0xf5f0d8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const mothGeo = new THREE.PlaneGeometry(0.09, 0.09);
+  const mothGroup = new THREE.Group();
+  mothGroup.position.set(5.7, 6.8, -9);
+  scene.add(mothGroup);
+  const moths: { m: THREE.Mesh; r: number; sp: number; ph: number; yy: number }[] = [];
+  for (let i = 0; i < 9; i++) {
+    const mm = new THREE.Mesh(mothGeo, mothMat);
+    mothGroup.add(mm);
+    moths.push({ m: mm, r: 0.5 + Math.random() * 1.5, sp: 2 + Math.random() * 4, ph: Math.random() * 7, yy: (Math.random() - 0.5) * 1.2 });
+  }
+
+  // low ground mist drifting over the hollows
+  const mists: THREE.Mesh[] = [];
+  for (const [mx, mz, mw, mh] of [[-50, -50, 46, 16], [45, -26, 40, 13], [-10, 42, 50, 15], [72, 12, 36, 12], [20, -60, 42, 14]] as const) {
+    const mm = new THREE.MeshBasicMaterial({ color: 0xa8c4e0, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), mm);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(mx, 0.9, mz);
+    m.userData.baseX = mx;
+    m.userData.ph = Math.random() * 10;
+    scene.add(m);
+    mists.push(m);
+  }
+
   // ---------- mailbox + truck ----------
   const mailbox = new THREE.Group();
   mailbox.position.set(11, 0, -11.4);
@@ -349,6 +510,7 @@ export function buildWorld(): WorldRefs {
     const cow = new THREE.Group();
     cow.position.set(cx2, 0, cz2);
     cow.rotation.y = Math.random() * Math.PI * 2;
+    cow.userData.homeRot = cow.rotation.y;
     const bodyMat = lambert(0xd8d4c8);
     const cbody = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.5, 1.35), bodyMat);
     cbody.position.y = 1.55;
@@ -399,6 +561,16 @@ export function buildWorld(): WorldRefs {
     }
   }
   corn.instanceMatrix.needsUpdate = true;
+  {
+    const cc = new THREE.Color();
+    for (let i = 0; i < idx; i++) {
+      const w = Math.random();
+      cc.setRGB(1, w < 0.25 ? 0.92 : 1, w < 0.25 ? 0.66 : 0.82);
+      cc.multiplyScalar(0.78 + Math.random() * 0.5);
+      corn.setColorAt(i, cc);
+    }
+    if (corn.instanceColor) corn.instanceColor.needsUpdate = true;
+  }
   scene.add(corn);
 
   const baseMatrices: THREE.Matrix4[] = [];
@@ -436,10 +608,10 @@ export function buildWorld(): WorldRefs {
   const treeCount = 90;
   const canopyGeo = new THREE.ConeGeometry(3.4, 9.5, 6);
   canopyGeo.translate(0, 7.5, 0);
-  const canopy = new THREE.InstancedMesh(canopyGeo, lambert(0x0a2415), treeCount);
+  const canopy = new THREE.InstancedMesh(canopyGeo, lambert(0x16402a), treeCount);
   const trunkGeo = new THREE.CylinderGeometry(0.42, 0.55, 4, 5);
   trunkGeo.translate(0, 2, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, lambert(0x241a10), treeCount);
+  const trunks = new THREE.InstancedMesh(trunkGeo, lambert(0x332617), treeCount);
   for (let i = 0; i < treeCount; i++) {
     const a = (i / treeCount) * Math.PI * 2 + Math.random() * 0.12;
     const r = 118 + Math.random() * 60;
@@ -694,7 +866,7 @@ export function buildWorld(): WorldRefs {
   }
 
   // ---------- fireflies near corn & pasture ----------
-  const ffCount = 26;
+  const ffCount = 42;
   const ffPos = new Float32Array(ffCount * 3);
   for (let fi = 0; fi < ffCount; fi++) {
     const nearCorn = fi < 15;
@@ -770,6 +942,29 @@ export function buildWorld(): WorldRefs {
       }
       // town blinker
       if (townBlink) townBlink.color.setHex(Math.sin(t * 1.7 + 2) > 0.55 ? 0xff3344 : 0x2a1116);
+      // moonshaft breathes
+      shaftMat.opacity = 0.045 + Math.sin(t * 0.4) * 0.012;
+      // ground mist drifts
+      for (const m of mists) {
+        m.position.x = (m.userData.baseX as number) + Math.sin(t * 0.1 + (m.userData.ph as number)) * 6;
+        (m.material as THREE.MeshBasicMaterial).opacity = 0.05 + Math.sin(t * 0.23 + (m.userData.ph as number)) * 0.022;
+      }
+      // moths around the lamp
+      for (const mo of moths) {
+        const a = t * mo.sp + mo.ph;
+        mo.m.position.set(Math.cos(a) * mo.r, mo.yy + Math.sin(t * 2.3 + mo.ph) * 0.35, Math.sin(a) * mo.r);
+        mo.m.rotation.z = a * 2;
+      }
+      // puddles catch shifting light
+      puddleGlints.forEach((pm, i) => {
+        pm.opacity = 0.16 + Math.sin(t * 1.7 + i * 2.1) * 0.08;
+      });
+      // cows idle — a slow sway and breathing
+      cows.forEach((c, i) => {
+        if (!c.visible || c.userData.abducted) return;
+        c.rotation.y = (c.userData.homeRot as number) + Math.sin(t * 0.4 + i * 2.3) * 0.07;
+        c.scale.y = 1 + Math.sin(t * 1.4 + i * 1.7) * 0.008;
+      });
       // shooting stars
       const smat = streak.material as THREE.MeshBasicMaterial;
       if (shootLife > 0) {
