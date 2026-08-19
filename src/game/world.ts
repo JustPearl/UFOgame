@@ -86,8 +86,58 @@ function makeCrossedPlane(w: number, h: number): THREE.BufferGeometry {
   return g;
 }
 
-function spriteMat(tex: THREE.CanvasTexture): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+function spriteMat(tex: THREE.CanvasTexture): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+}
+
+// soft radial falloff used for fake contact shadows under plants & props
+function makeBlobTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, "rgba(0,0,0,0.9)");
+  g.addColorStop(0.5, "rgba(0,0,0,0.45)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  return t;
+}
+
+const blobTex = makeBlobTexture();
+function shadowMat(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, fog: false });
+}
+const shadowGeo = new THREE.CircleGeometry(1, 12);
+shadowGeo.rotateX(-Math.PI / 2);
+
+// add one flat fake shadow disc; s = radius
+function addShadow(parent: THREE.Object3D, x: number, z: number, s: number, y = 0.035, opacity = 0.5) {
+  const m = new THREE.Mesh(shadowGeo, shadowMat());
+  m.position.set(x, y, z);
+  m.scale.setScalar(s);
+  (m.material as THREE.MeshBasicMaterial).opacity = opacity;
+  parent.add(m);
+  return m;
+}
+
+// batch many fake shadow discs in a single draw call
+function addShadowField(parent: THREE.Object3D, pts: { x: number; z: number; s: number }[], y = 0.035, opacity = 0.5) {
+  if (!pts.length) return;
+  const mat = shadowMat();
+  mat.opacity = opacity;
+  const im = new THREE.InstancedMesh(shadowGeo, mat, pts.length);
+  const d = new THREE.Object3D();
+  pts.forEach((p, i) => {
+    d.position.set(p.x, y, p.z);
+    d.scale.setScalar(p.s);
+    d.updateMatrix();
+    im.setMatrixAt(i, d.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  parent.add(im);
+  return im;
 }
 
 /* ---------- pixel art + palettes ---------- */
@@ -304,12 +354,17 @@ export function buildWorld(): WorldRefs {
   let beaconLight: THREE.PointLight | null = null;
   let fan: THREE.Group | null = null;
 
-  // lights — a generous moonlit night
-  scene.add(new THREE.AmbientLight(0x587496, 1.15));
-  scene.add(new THREE.HemisphereLight(0xa9c2ff, 0x263f2b, 0.9));
-  const moonLight = new THREE.DirectionalLight(0xc2d8ff, 2.1);
+  // lights — a moody moonlit night: dim fill, strong cool key
+  scene.add(new THREE.AmbientLight(0x2c3a52, 0.6));
+  scene.add(new THREE.HemisphereLight(0x6f8fc4, 0x1a2c1e, 0.5));
+  const moonLight = new THREE.DirectionalLight(0xc6dbff, 1.7);
   moonLight.position.copy(moonDir).multiplyScalar(100);
   scene.add(moonLight);
+
+  // a faint warm bounce from the horizon so shadow sides don't go dead black
+  const rimLight = new THREE.DirectionalLight(0x3d4a66, 0.4);
+  rimLight.position.set(-moonDir.x * 60, 12, -moonDir.z * 60);
+  scene.add(rimLight);
 
   // visible moonshaft — a soft column of pale light falling from the moon
   const shaftMat = new THREE.MeshBasicMaterial({ color: 0xa6c4ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
@@ -355,6 +410,7 @@ export function buildWorld(): WorldRefs {
   const grassGeo = makeCrossedPlane(0.85, 0.85);
   const grassCount = 1500;
   const grass = new THREE.InstancedMesh(grassGeo, spriteMat(makePixelTexture(GRASS_ART, GRASS_PAL)), grassCount);
+  const grassPts: { x: number; z: number; s: number }[] = [];
   let gi = 0;
   while (gi < grassCount) {
     const a = Math.random() * Math.PI * 2;
@@ -369,62 +425,76 @@ export function buildWorld(): WorldRefs {
     grass.setMatrixAt(gi, gd.matrix);
     gc.setScalar(0.75 + Math.random() * 0.5);
     grass.setColorAt(gi, gc);
+    grassPts.push({ x: gx, z: gz, s: 0.5 * s });
     gi++;
   }
   grass.instanceMatrix.needsUpdate = true;
   if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
   scene.add(grass);
+  addShadowField(scene, grassPts, 0.03, 0.35);
 
   // tall weeds, sparse — x-crossed pixel sprites
   const weedGeo = makeCrossedPlane(1.1, 2.1);
   const weeds = new THREE.InstancedMesh(weedGeo, spriteMat(makePixelTexture(WEED_ART, WEED_PAL)), 90);
+  const weedPts: { x: number; z: number; s: number }[] = [];
   for (let i = 0; i < 90; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 10 + Math.random() * 95;
-    gd.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const wx = Math.cos(a) * r, wz = Math.sin(a) * r;
+    gd.position.set(wx, 0, wz);
     gd.rotation.set(0, Math.random() * Math.PI, 0);
     const s = 0.7 + Math.random() * 0.9;
     gd.scale.set(s, s, s);
     gd.updateMatrix();
     weeds.setMatrixAt(i, gd.matrix);
+    weedPts.push({ x: wx, z: wz, s: 0.55 * s });
   }
   weeds.instanceMatrix.needsUpdate = true;
   scene.add(weeds);
+  addShadowField(scene, weedPts, 0.032, 0.4);
 
   // rocks
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const rocks = new THREE.InstancedMesh(rockGeo, lambert(0x4a545e), 34);
+  const rockPts: { x: number; z: number; s: number }[] = [];
   for (let i = 0; i < 34; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 12 + Math.random() * 96;
     const s = 0.25 + Math.random() * 0.9;
-    gd.position.set(Math.cos(a) * r, s * 0.35, Math.sin(a) * r);
+    const rx = Math.cos(a) * r, rz = Math.sin(a) * r;
+    gd.position.set(rx, s * 0.35, rz);
     gd.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
     gd.scale.set(s * (0.8 + Math.random() * 0.5), s * 0.7, s * (0.8 + Math.random() * 0.5));
     gd.updateMatrix();
     rocks.setMatrixAt(i, gd.matrix);
+    rockPts.push({ x: rx, z: rz, s: s * 0.9 });
   }
   rocks.instanceMatrix.needsUpdate = true;
   scene.add(rocks);
+  addShadowField(scene, rockPts, 0.033, 0.45);
 
   // low bushes hugging the land — x-crossed pixel sprites
   const bushGeo = makeCrossedPlane(3.2, 2.0);
   const bushes = new THREE.InstancedMesh(bushGeo, spriteMat(makePixelTexture(BUSH_ART, BUSH_PAL)), 55);
+  const bushPts: { x: number; z: number; s: number }[] = [];
   for (let i = 0; i < 55; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 16 + Math.random() * 92;
     const s = 0.7 + Math.random() * 1.3;
-    gd.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+    gd.position.set(bx, 0, bz);
     gd.rotation.set(0, Math.random() * Math.PI, 0);
     gd.scale.set(s, s, s);
     gd.updateMatrix();
     bushes.setMatrixAt(i, gd.matrix);
     gc.setScalar(0.8 + Math.random() * 0.4);
     bushes.setColorAt(i, gc);
+    bushPts.push({ x: bx, z: bz, s: 1.3 * s });
   }
   bushes.instanceMatrix.needsUpdate = true;
   if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
   scene.add(bushes);
+  addShadowField(scene, bushPts, 0.034, 0.5);
 
   // road (runs east-west at z = -14)
   const road = new THREE.Mesh(new THREE.PlaneGeometry(460, 7.5), lambert(0x221b13));
@@ -682,6 +752,7 @@ export function buildWorld(): WorldRefs {
     cow.userData.home = cow.position.clone();
     scene.add(cow);
     cows.push(cow);
+    addShadow(scene, cx2, cz2, 1.7, 0.042, 0.5);
   }
 
   // ---------- cornfield (instanced, NW) ----------
@@ -749,16 +820,21 @@ export function buildWorld(): WorldRefs {
     corn.instanceMatrix.needsUpdate = true;
   };
 
+  // fake shadows grounding the corn stalks
+  addShadowField(scene, stalks.map((st) => ({ x: st.x, z: st.z, s: 0.85 })), 0.036, 0.45);
+
   // ---------- treeline ring — x-crossed pixel trees ----------
   const pineGeo = makeCrossedPlane(7.5, 13);
   const blobGeo = makeCrossedPlane(9, 12);
   const pines = new THREE.InstancedMesh(pineGeo, spriteMat(makePixelTexture(PINE_ART, PINE_PAL)), 45);
   const blobs = new THREE.InstancedMesh(blobGeo, spriteMat(makePixelTexture(BLOB_ART, BLOB_PAL)), 45);
+  const treePts: { x: number; z: number; s: number }[] = [];
   for (let i = 0; i < 90; i++) {
     const a = (i / 90) * Math.PI * 2 + Math.random() * 0.12;
     const r = 118 + Math.random() * 60;
     const s = 0.75 + Math.random() * 0.85;
-    dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
+    dummy.position.set(tx, 0, tz);
     dummy.rotation.set(0, Math.random() * Math.PI, 0);
     dummy.scale.set(s, s * (0.85 + Math.random() * 0.45), s);
     dummy.updateMatrix();
@@ -766,12 +842,14 @@ export function buildWorld(): WorldRefs {
     else blobs.setMatrixAt((i - 1) / 2, dummy.matrix);
     gc.setScalar(0.8 + Math.random() * 0.4);
     (i % 2 === 0 ? pines : blobs).setColorAt(i % 2 === 0 ? i / 2 : (i - 1) / 2, gc);
+    treePts.push({ x: tx, z: tz, s: 3.4 * s });
   }
   pines.instanceMatrix.needsUpdate = true;
   blobs.instanceMatrix.needsUpdate = true;
   if (pines.instanceColor) pines.instanceColor.needsUpdate = true;
   if (blobs.instanceColor) blobs.instanceColor.needsUpdate = true;
   scene.add(pines, blobs);
+  addShadowField(scene, treePts, 0.037, 0.5);
 
   // distant ridge silhouettes
   for (let i = 0; i < 7; i++) {
@@ -1039,6 +1117,23 @@ export function buildWorld(): WorldRefs {
   streak.visible = false;
   scene.add(streak);
 
+  // ---------- fake contact shadows under structures & props ----------
+  const structShadows: [number, number, number, number?][] = [
+    [38, -36, 7],      // farmhouse
+    [60, -56, 8],      // barn
+    [46, -66, 3.4],    // silo
+    [17, -22, 3],      // truck
+    [-78, 46, 4],      // water tower
+    [-34, 20, 7],      // gas station
+    [-88, -18, 5.5],   // church
+    [84, 34, 2],       // radio mast
+    [28, -4, 4.6],     // machine shed
+    [66, -44, 2.6],    // tractor
+    [72.6, -16.2, 3],  // hay rolls
+    [-18, 28, 2.4],    // windmill
+  ];
+  for (const [sx2, sz2, ss, so] of structShadows) addShadow(scene, sx2, sz2, ss, 0.045, so ?? 0.55);
+
   // ---------- colliders (axis-aligned approximations) ----------
   const colliders: Collider[] = [
     { x: 38, z: -36, hw: 6.4, hd: 7.2 },   // farmhouse + porch
@@ -1057,9 +1152,22 @@ export function buildWorld(): WorldRefs {
     { x: -18, z: 28, hw: 1.9, hd: 1.9 },   // windmill
   ];
 
+  // ---------- dynamic lights ----------
+  // two wandering firefly lanterns that cast real light on nearby grass & corn
+  const ffLight1 = new THREE.PointLight(0xc8f08a, 0, 26, 2);
+  const ffLight2 = new THREE.PointLight(0xbfe87f, 0, 22, 2);
+  scene.add(ffLight1, ffLight2);
+  // occasional distant heat-lightning that briefly washes the whole county
+  const boltLight = new THREE.DirectionalLight(0xdfe9ff, 0);
+  boltLight.position.set(0.35, 0.9, -0.2).multiplyScalar(120);
+  scene.add(boltLight);
+
   // ---------- ambient fx ----------
   let shootTimer = 9;
   let shootLife = 0;
+  let boltTimer = 14 + Math.random() * 10;
+  let boltLife = 0;
+  let boltFlicker = 0;
   const shootVel = new THREE.Vector3();
   const fx = {
     update(t: number, dt: number) {
@@ -1090,6 +1198,33 @@ export function buildWorld(): WorldRefs {
       if (townBlink) townBlink.color.setHex(Math.sin(t * 1.7 + 2) > 0.55 ? 0xff3344 : 0x2a1116);
       // moonshaft breathes
       shaftMat.opacity = 0.045 + Math.sin(t * 0.4) * 0.012;
+      // moonlight gently swells & dims, so the whole county breathes
+      moonLight.intensity = 1.7 + Math.sin(t * 0.22) * 0.18;
+
+      // firefly lanterns drift and pulse, throwing soft light on the grass
+      const fa = t * 0.35;
+      ffLight1.position.set(cornCenter.x + Math.cos(fa) * 10, 2.2 + Math.sin(t * 1.1) * 0.8, cornCenter.y + Math.sin(fa) * 10);
+      ffLight2.position.set(48 + Math.cos(fa * 1.3 + 2) * 8, 1.8 + Math.sin(t * 0.9 + 1) * 0.7, -22 + Math.sin(fa * 1.3 + 2) * 8);
+      const fpulse = 0.5 + 0.5 * Math.sin(t * 2.1);
+      ffLight1.intensity = 0.9 * fpulse + 0.15;
+      ffLight2.intensity = 0.8 * (1 - fpulse) + 0.12;
+
+      // distant heat-lightning: slow build, sharp double-flicker, fade
+      if (boltLife > 0) {
+        boltLife -= dt;
+        boltFlicker += dt * 40;
+        const env = Math.max(0, boltLife / 0.9);
+        const flick = Math.sin(boltFlicker) > 0.1 ? 1 : 0.25;
+        boltLight.intensity = 2.6 * env * flick;
+      } else {
+        boltLight.intensity = Math.max(0, boltLight.intensity - dt * 8);
+        boltTimer -= dt;
+        if (boltTimer <= 0) {
+          boltLife = 0.9;
+          boltFlicker = 0;
+          boltTimer = 18 + Math.random() * 22;
+        }
+      }
       // ground mist drifts
       for (const m of mists) {
         m.position.x = (m.userData.baseX as number) + Math.sin(t * 0.1 + (m.userData.ph as number)) * 6;
