@@ -161,24 +161,6 @@ export function Hud({ hud, shots, msg, flashKey, recoilKey }: {
         </span>
       </div>
 
-      {/* credibility */}
-      <div className="absolute right-6 top-24 text-right">
-        <div className="font-lcd text-sm tracking-widest text-phos-300/70">CREDIBILITY</div>
-        <div className="mt-1 flex justify-end gap-1">
-          {Array.from({ length: hud.credMax }).map((_, i) => (
-            <div
-              key={i}
-              className="h-4 w-3 border"
-              style={{
-                borderColor: i < hud.credibility ? "#ffb648" : "rgba(255,182,72,0.25)",
-                background: i < hud.credibility ? (hud.credibility <= 1 ? "#ff4d5e" : "#ffb648") : "transparent",
-                boxShadow: i < hud.credibility ? "0 0 8px rgba(255,182,72,0.6)" : undefined,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
       {/* crosshair */}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
         <div className={`relative h-16 w-16 transition-colors duration-150 ${hud.locked ? "text-phos-400" : "text-paper/50"}`}>

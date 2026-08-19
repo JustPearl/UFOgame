@@ -7,7 +7,6 @@ export type GamePhase =
   | "playing"
   | "paused"
   | "summary"
-  | "gameover"
   | "final";
 
 export interface AlertMarker {
@@ -22,8 +21,6 @@ export interface HudState {
   filmMax: number;
   score: number; // total across nights
   nightScore: number;
-  credibility: number;
-  credMax: number;
   zoom: boolean;
   locked: boolean; // crosshair has a contact
   cooldown: boolean; // camera recharging
@@ -39,7 +36,6 @@ export interface ShotResult {
   score: number;
   label: string;
   blank: boolean;
-  credibilityDelta: number;
   breakdown: string;
 }
 
@@ -51,7 +47,6 @@ export interface NightSummary {
   blanks: number;
   best: ShotResult | null;
   shots: ShotResult[];
-  credibility: number;
 }
 
 export interface EngineCallbacks {
@@ -85,9 +80,6 @@ export const NIGHT_CONFIG = [
   { night: 2, date: "OCT 13 1994", film: 14, seconds: 150, spawnMin: 5, spawnMax: 9, maxActive: 2, tagline: "The cattle won't come in from the north pasture. Something is humming." },
   { night: 3, date: "OCT 14 1994", film: 16, seconds: 160, spawnMin: 3.8, spawnMax: 7.5, maxActive: 3, tagline: "Last night of the watch. Everything knows it. So do you." },
 ] as const;
-
-export const CRED_MAX = 5;
-export const CRED_START = 4;
 
 export function rankForScore(s: number): { rank: string; blurb: string } {
   if (s >= 16000)

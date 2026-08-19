@@ -3,7 +3,7 @@ import { buildWorld, type WorldRefs } from "./world";
 import { spawnEntity, setCamDirFn, randomBearing, type ActiveEntity, type EntityApi } from "./entities";
 import { AudioMan } from "./audio";
 import {
-  CRED_MAX, CRED_START, KIND_LABEL, NIGHT_CONFIG,
+  KIND_LABEL, NIGHT_CONFIG,
   type EngineCallbacks, type EntityKind, type HudState, type NightSummary, type ShotResult,
 } from "./types";
 
@@ -60,7 +60,6 @@ export class Game {
   private timeLeft = 140;
   private score = 0;
   private nightScore = 0;
-  private credibility = CRED_START;
   private shots: ShotResult[] = [];
   private shotId = 1;
   private cooldown = 0;
@@ -202,7 +201,6 @@ export class Game {
 
   resetRun() {
     this.score = 0;
-    this.credibility = CRED_START;
     this.night = 1;
   }
 
@@ -459,7 +457,6 @@ export class Game {
       blanks: this.shots.filter((s) => s.blank).length,
       best,
       shots: this.shots,
-      credibility: this.credibility,
     };
     this.cbs.onSummary(summary);
     this.cbs.onPhase("summary");
@@ -494,17 +491,6 @@ export class Game {
     if (kind === "mothman") this.mothActive = true;
     if (kind === "cropcircle") this.cropCooldown = 45;
     this.audio.spawnSting(kind);
-
-    const bStr = String(bearing).padStart(3, "0");
-    const msgs: Record<EntityKind, string> = {
-      saucer: `Contact: disc-shaped craft, bearing ${bStr}.`,
-      abduction: `Something is lifting a cow out of the pasture.`,
-      orbs: `Lights dancing over the fields — bearing ${bStr}.`,
-      ghost: `Pale figure on Route 9. It is waving. Slowly.`,
-      cropcircle: `A low hum rising from the cornfield...`,
-      mothman: `Red eyes at the treeline, bearing ${bStr}. Stay calm.`,
-    };
-    this.notify(msgs[kind], kind === "cropcircle" ? "info" : "spook");
     this.emitHud();
   }
 
@@ -527,27 +513,12 @@ export class Game {
     this.cbs.onShot(result);
 
     if (result.blank) {
-      this.credibility = Math.max(0, this.credibility - 1);
       this.audio.blankThud();
-      if (this.credibility <= 0) {
-        this.audio.stopGeiger();
-        this.audio.gameOverSting();
-        this.endingNight = false;
-        this.timeLeft = Math.max(this.timeLeft, 2.5);
-        window.setTimeout(() => {
-          if (!this.disposed && this.mode === "playing") { this.mode = "attract"; this.clearEntities(); this.cbs.onPhase("gameover"); }
-        }, 1500);
-      } else {
-        this.notify(`Nothing on film. The town's faith in you wanes. (trust -1)`, "spook");
-      }
+      this.notify("Nothing on film. Keep looking.", "info");
     } else {
       this.nightScore += result.score;
       this.score += result.score;
       this.audio.success(result.score >= 500);
-      if (result.score >= 700 && this.credibility < CRED_MAX) {
-        this.credibility++;
-        this.notify(`A perfect exposure. Credibility restored. (trust +1)`, "good");
-      }
       // photographed entities react
       for (const e of this.entities) {
         if ((e as { lastScored?: boolean }).lastScored) {
@@ -595,7 +566,7 @@ export class Game {
 
     if (!hits.length) {
       return {
-        id: this.shotId++, url, score: 0, blank: true, credibilityDelta: -1,
+        id: this.shotId++, url, score: 0, blank: true,
         label: BLANKS[Math.floor(Math.random() * BLANKS.length)],
         breakdown: "No contact in frame.",
       };
@@ -605,7 +576,7 @@ export class Game {
     if (hits.length > 1) total = Math.round(total * 1.15);
     const best = hits[0];
     return {
-      id: this.shotId++, url, score: total, blank: false, credibilityDelta: best.score >= 700 ? 1 : 0,
+      id: this.shotId++, url, score: total, blank: false,
       label: `${KIND_LABEL[best.kind]} · ${Math.round(best.dist)}m`,
       breakdown: hits.length > 1 ? `DOUBLE EXPOSURE ×${hits.length} +15%` : "Subject locked.",
     };
@@ -676,8 +647,6 @@ export class Game {
       filmMax: cfg.film,
       score: this.score,
       nightScore: this.nightScore,
-      credibility: this.credibility,
-      credMax: CRED_MAX,
       zoom: this.zoomHeld && this.mode === "playing",
       locked: lock,
       cooldown: this.cooldown > 0,

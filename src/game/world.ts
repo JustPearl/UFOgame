@@ -44,6 +44,156 @@ function prismRoof(w: number, h: number, d: number, mat: THREE.Material, x: numb
   return m;
 }
 
+/* ---------- pixel-art sprite helpers ---------- */
+function makePixelTexture(rows: string[], palette: Record<string, string>, px = 8): THREE.CanvasTexture {
+  const h = rows.length;
+  const w = Math.max(...rows.map((r) => r.length));
+  const c = document.createElement("canvas");
+  c.width = w * px;
+  c.height = h * px;
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  for (let y = 0; y < h; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; x++) {
+      const col = palette[row[x]];
+      if (!col) continue; // "." or unknown = transparent
+      ctx.fillStyle = col;
+      ctx.fillRect(x * px, y * px, px, px);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// two quads crossed at 90° about Y, base at y=0 — the classic "x-crossed" billboard
+function makeCrossedPlane(w: number, h: number): THREE.BufferGeometry {
+  const hw = w / 2;
+  const positions = new Float32Array([
+    -hw, 0, 0, hw, 0, 0, hw, h, 0, -hw, h, 0,
+    0, 0, -hw, 0, 0, hw, 0, h, hw, 0, h, -hw,
+  ]);
+  const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]), 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+function spriteMat(tex: THREE.CanvasTexture): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+}
+
+/* ---------- pixel art + palettes ---------- */
+const GRASS_ART = [
+  "...c...b..",
+  "..c.b.c...",
+  "..b.c.b.c.",
+  ".c.b.c.b..",
+  ".b.a.b.c.b",
+  "..b.a.b.b.",
+  "...a.b.a..",
+  "...a.a.b..",
+  "....a.a...",
+];
+const GRASS_PAL = { a: "#234d28", b: "#33663a", c: "#4a8a4f" };
+
+const WEED_ART = [
+  "...ss...",
+  "..s..s..",
+  "...ss...",
+  "...ww...",
+  "..w.w...",
+  ".w..w...",
+  ".w.w....",
+  "..w.w...",
+  "..w..w..",
+  ".w...w..",
+  ".w..w...",
+  "..w.w...",
+  "...ww...",
+];
+const WEED_PAL = { w: "#3f6f38", s: "#7d9a4d" };
+
+const BUSH_ART = [
+  "...CCCCC....",
+  ".CCDCCCCDC..",
+  "CCDCCCCCCDC.",
+  "CDCCCCCCCCDC",
+  "CCCCCCCCCCCC",
+  ".CCCCCCCCCC.",
+  "..CCCCCCCC..",
+  "....BBBB....",
+];
+const BUSH_PAL = { B: "#274f2c", C: "#35673a", D: "#47824b" };
+
+const CORN_ART = [
+  "...t..t...",
+  "..t.tt.t..",
+  "....gg....",
+  ".g..gg..g.",
+  "..g.gg.g..",
+  ".g..gg..g.",
+  "g...gg...g",
+  ".g..ge....",
+  "..g.geh...",
+  "..g.ghe.g.",
+  ".g..geh.g.",
+  "g...ge..g.",
+  ".g..gg.g..",
+  "..g.gg....",
+  ".g...gg.g.",
+  "g....gg.g.",
+];
+const CORN_PAL = { g: "#2f6b35", e: "#e3c14e", h: "#9aa04a", t: "#7d9147" };
+
+const PINE_ART = [
+  ".....p.....",
+  ".....pp....",
+  "....pqp....",
+  "....pqp....",
+  "...pqrpq...",
+  "...pqrpq...",
+  "..pqrqrpq..",
+  "..pqrqrpq..",
+  ".pqqrqqrpq.",
+  ".pqqrqqrpq.",
+  "pqqqrqqqrpq",
+  "pqqqrqqqrpq",
+  ".pqqrqqrpq.",
+  "..pqqqrpq..",
+  "...pqqqp...",
+  "....ppp....",
+  ".....tt....",
+  ".....tt....",
+];
+const PINE_PAL = { p: "#1c4527", q: "#2a5c34", r: "#387142", t: "#4a3a26" };
+
+const BLOB_ART = [
+  "....dddd....",
+  "..ddeeeedd..",
+  ".deeeeeeecd.",
+  ".deceeeeecd.",
+  "deecceeeeed.",
+  "decceeeeeecd",
+  "deccceeeeed.",
+  ".decceeeec..",
+  ".dccceeec...",
+  "..dccceec...",
+  "...dccce....",
+  "....dccc....",
+  ".....tt.....",
+  ".....tt.....",
+  ".....tt.....",
+];
+const BLOB_PAL = { c: "#2c5a32", d: "#3c7242", e: "#4c8a52", t: "#4a3a26" };
+
 function buildSky(scene: THREE.Scene) {
   const geo = new THREE.SphereGeometry(300, 24, 14);
   const mat = new THREE.ShaderMaterial({
@@ -201,11 +351,10 @@ export function buildWorld(): WorldRefs {
   const gd = new THREE.Object3D();
   const gc = new THREE.Color();
 
-  // grass tufts — short cones scattered across the county
-  const grassGeo = new THREE.ConeGeometry(0.16, 0.85, 4);
-  grassGeo.translate(0, 0.42, 0);
+  // grass tufts — x-crossed pixel sprites scattered across the county
+  const grassGeo = makeCrossedPlane(0.85, 0.85);
   const grassCount = 1500;
-  const grass = new THREE.InstancedMesh(grassGeo, lambert(0xffffff), grassCount);
+  const grass = new THREE.InstancedMesh(grassGeo, spriteMat(makePixelTexture(GRASS_ART, GRASS_PAL)), grassCount);
   let gi = 0;
   while (gi < grassCount) {
     const a = Math.random() * Math.PI * 2;
@@ -213,14 +362,12 @@ export function buildWorld(): WorldRefs {
     const gx = Math.cos(a) * r, gz = Math.sin(a) * r;
     if (Math.abs(gz + 14) < 5) continue; // keep the road clear
     gd.position.set(gx, 0, gz);
-    gd.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * Math.PI, (Math.random() - 0.5) * 0.3);
+    gd.rotation.set(0, Math.random() * Math.PI, 0);
     const s = 0.6 + Math.random() * 1.1;
     gd.scale.set(s, s * (0.7 + Math.random() * 0.9), s);
     gd.updateMatrix();
     grass.setMatrixAt(gi, gd.matrix);
-    const warm = Math.random();
-    gc.setHex(warm < 0.2 ? 0x55793a : warm < 0.55 ? 0x39653a : 0x2f5a33);
-    gc.multiplyScalar(0.8 + Math.random() * 0.45);
+    gc.setScalar(0.75 + Math.random() * 0.5);
     grass.setColorAt(gi, gc);
     gi++;
   }
@@ -228,15 +375,14 @@ export function buildWorld(): WorldRefs {
   if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
   scene.add(grass);
 
-  // tall weeds, sparse
-  const weedGeo = new THREE.ConeGeometry(0.3, 2.1, 5);
-  weedGeo.translate(0, 1.05, 0);
-  const weeds = new THREE.InstancedMesh(weedGeo, lambert(0x38592f), 90);
+  // tall weeds, sparse — x-crossed pixel sprites
+  const weedGeo = makeCrossedPlane(1.1, 2.1);
+  const weeds = new THREE.InstancedMesh(weedGeo, spriteMat(makePixelTexture(WEED_ART, WEED_PAL)), 90);
   for (let i = 0; i < 90; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 10 + Math.random() * 95;
     gd.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    gd.rotation.set((Math.random() - 0.5) * 0.2, Math.random() * Math.PI, (Math.random() - 0.5) * 0.2);
+    gd.rotation.set(0, Math.random() * Math.PI, 0);
     const s = 0.7 + Math.random() * 0.9;
     gd.scale.set(s, s, s);
     gd.updateMatrix();
@@ -261,20 +407,23 @@ export function buildWorld(): WorldRefs {
   rocks.instanceMatrix.needsUpdate = true;
   scene.add(rocks);
 
-  // low bushes hugging the land
-  const bushGeo = new THREE.IcosahedronGeometry(1, 0);
-  const bushes = new THREE.InstancedMesh(bushGeo, lambert(0x1e4a2e), 55);
+  // low bushes hugging the land — x-crossed pixel sprites
+  const bushGeo = makeCrossedPlane(3.2, 2.0);
+  const bushes = new THREE.InstancedMesh(bushGeo, spriteMat(makePixelTexture(BUSH_ART, BUSH_PAL)), 55);
   for (let i = 0; i < 55; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = 16 + Math.random() * 92;
     const s = 0.7 + Math.random() * 1.3;
-    gd.position.set(Math.cos(a) * r, s * 0.45, Math.sin(a) * r);
+    gd.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     gd.rotation.set(0, Math.random() * Math.PI, 0);
-    gd.scale.set(s * 1.3, s * 0.8, s * 1.2);
+    gd.scale.set(s, s, s);
     gd.updateMatrix();
     bushes.setMatrixAt(i, gd.matrix);
+    gc.setScalar(0.8 + Math.random() * 0.4);
+    bushes.setColorAt(i, gc);
   }
   bushes.instanceMatrix.needsUpdate = true;
+  if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
   scene.add(bushes);
 
   // road (runs east-west at z = -14)
@@ -538,11 +687,9 @@ export function buildWorld(): WorldRefs {
   // ---------- cornfield (instanced, NW) ----------
   const cornCenter = new THREE.Vector2(-56, -52);
   const cornRadius = 15;
-  const stalkGeo = new THREE.ConeGeometry(0.42, 3.6, 5);
-  stalkGeo.translate(0, 1.8, 0);
-  const stalkMat = lambert(0x1d3a20);
+  const stalkGeo = makeCrossedPlane(2.2, 3.6);
   const capacity = 700;
-  const corn = new THREE.InstancedMesh(stalkGeo, stalkMat, capacity);
+  const corn = new THREE.InstancedMesh(stalkGeo, spriteMat(makePixelTexture(CORN_ART, CORN_PAL)), capacity);
   const stalks: { x: number; z: number; phase: number }[] = [];
   const dummy = new THREE.Object3D();
   let idx = 0;
@@ -564,9 +711,7 @@ export function buildWorld(): WorldRefs {
   {
     const cc = new THREE.Color();
     for (let i = 0; i < idx; i++) {
-      const w = Math.random();
-      cc.setRGB(1, w < 0.25 ? 0.92 : 1, w < 0.25 ? 0.66 : 0.82);
-      cc.multiplyScalar(0.78 + Math.random() * 0.5);
+      cc.setScalar(0.72 + Math.random() * 0.55); // brightness-only, keeps the ear yellow
       corn.setColorAt(i, cc);
     }
     if (corn.instanceColor) corn.instanceColor.needsUpdate = true;
@@ -604,28 +749,29 @@ export function buildWorld(): WorldRefs {
     corn.instanceMatrix.needsUpdate = true;
   };
 
-  // ---------- treeline ring ----------
-  const treeCount = 90;
-  const canopyGeo = new THREE.ConeGeometry(3.4, 9.5, 6);
-  canopyGeo.translate(0, 7.5, 0);
-  const canopy = new THREE.InstancedMesh(canopyGeo, lambert(0x16402a), treeCount);
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.55, 4, 5);
-  trunkGeo.translate(0, 2, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, lambert(0x332617), treeCount);
-  for (let i = 0; i < treeCount; i++) {
-    const a = (i / treeCount) * Math.PI * 2 + Math.random() * 0.12;
+  // ---------- treeline ring — x-crossed pixel trees ----------
+  const pineGeo = makeCrossedPlane(7.5, 13);
+  const blobGeo = makeCrossedPlane(9, 12);
+  const pines = new THREE.InstancedMesh(pineGeo, spriteMat(makePixelTexture(PINE_ART, PINE_PAL)), 45);
+  const blobs = new THREE.InstancedMesh(blobGeo, spriteMat(makePixelTexture(BLOB_ART, BLOB_PAL)), 45);
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2 + Math.random() * 0.12;
     const r = 118 + Math.random() * 60;
-    const s = 0.7 + Math.random() * 0.9;
+    const s = 0.75 + Math.random() * 0.85;
     dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     dummy.rotation.set(0, Math.random() * Math.PI, 0);
-    dummy.scale.set(s, s * (0.8 + Math.random() * 0.5), s);
+    dummy.scale.set(s, s * (0.85 + Math.random() * 0.45), s);
     dummy.updateMatrix();
-    canopy.setMatrixAt(i, dummy.matrix);
-    trunks.setMatrixAt(i, dummy.matrix);
+    if (i % 2 === 0) pines.setMatrixAt(i / 2, dummy.matrix);
+    else blobs.setMatrixAt((i - 1) / 2, dummy.matrix);
+    gc.setScalar(0.8 + Math.random() * 0.4);
+    (i % 2 === 0 ? pines : blobs).setColorAt(i % 2 === 0 ? i / 2 : (i - 1) / 2, gc);
   }
-  canopy.instanceMatrix.needsUpdate = true;
-  trunks.instanceMatrix.needsUpdate = true;
-  scene.add(canopy, trunks);
+  pines.instanceMatrix.needsUpdate = true;
+  blobs.instanceMatrix.needsUpdate = true;
+  if (pines.instanceColor) pines.instanceColor.needsUpdate = true;
+  if (blobs.instanceColor) blobs.instanceColor.needsUpdate = true;
+  scene.add(pines, blobs);
 
   // distant ridge silhouettes
   for (let i = 0; i < 7; i++) {

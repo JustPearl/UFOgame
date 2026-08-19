@@ -4,7 +4,7 @@ import type { GamePhase, HudState, NightSummary, ShotResult } from "./game/types
 import { NIGHT_CONFIG } from "./game/types";
 import { Hud, type TickerMsg } from "./ui/hud";
 import {
-  FinalScreen, GameOverScreen, ManualScreen, NightIntro, PauseScreen, SummaryScreen, TitleScreen,
+  FinalScreen, ManualScreen, NightIntro, PauseScreen, SummaryScreen, TitleScreen,
 } from "./ui/screens";
 
 const HS_KEY = "vigil94-highscore";
@@ -168,17 +168,6 @@ export default function App() {
       {phase === "summary" && summary && (
         <div className="absolute inset-0 z-40">
           <SummaryScreen summary={summary} onContinue={continueFromSummary} isLast={night >= 3} />
-        </div>
-      )}
-      {phase === "gameover" && (
-        <div className="absolute inset-0 z-40">
-          <GameOverScreen
-            totalScore={lastHud.current?.score ?? 0}
-            night={night}
-            captures={totalCaptures.current + shots.filter((s) => !s.blank).length}
-            onRetry={startRun}
-            onTitle={() => { engineRef.current?.abandon(); }}
-          />
         </div>
       )}
       {phase === "final" && (

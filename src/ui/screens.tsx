@@ -122,8 +122,8 @@ export function ManualScreen({ onBack }: { onBack: () => void }) {
         <p className="mt-2 font-mono2 text-[13px] leading-6 text-paper/85">
           Every contact you frame earns points: rarer phenomena pay more, centered subjects pay more,
           and <em className="text-phos-300">distance</em> pays a lot more — a distant saucer through zoom can be worth triple.
-          A photo of <strong className="text-alarm">nothing</strong> costs one point of the town's <strong className="text-amber-hud">credibility</strong> in you.
-          An exposure worth 700+ gives one back. At zero credibility you are <span className="text-alarm">debunked</span> and the watch ends.
+          Catch two in one frame for a <strong className="text-phos-300">double exposure</strong> bonus.
+          Film is precious, but a missed shot costs you nothing but time — the night won't punish curiosity.
         </p>
         <h3 className="mt-6 font-type text-2xl text-amber-hud">Known Contacts</h3>
         <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 font-mono2 text-[13px] text-paper/85 sm:grid-cols-2">
@@ -229,9 +229,6 @@ export function SummaryScreen({ summary, onContinue, isLast }: { summary: NightS
           <span className="text-phos-300">+{summary.nightScore.toLocaleString()}</span>
           <span className="ml-3 text-paper/60">TOTAL {summary.totalScore.toLocaleString()}</span>
         </div>
-        <div className="mt-2 font-lcd text-lg text-amber-hud">
-          CREDIBILITY {"▮".repeat(summary.credibility)}{"▯".repeat(5 - summary.credibility)}
-        </div>
         {summary.best && (
           <p className="mt-3 font-mono2 text-[13px] italic text-paper/70">
             Best frame: {summary.best.label}. {summary.best.breakdown}
@@ -240,35 +237,6 @@ export function SummaryScreen({ summary, onContinue, isLast }: { summary: NightS
         <button className="btn-night btn-amber mt-7 text-2xl" onClick={onContinue}>
           {isLast ? "Read the final report ▶" : `Develop night ${summary.night + 1} ▶`}
         </button>
-      </div>
-    </div>
-  );
-}
-
-/* ---------- GAME OVER ---------- */
-export function GameOverScreen({ totalScore, night, captures, onRetry, onTitle }: {
-  totalScore: number; night: number; captures: number; onRetry: () => void; onTitle: () => void;
-}) {
-  return (
-    <div className="absolute inset-0 flex items-center justify-center bg-night-950 p-6">
-      <TvStatic className="absolute inset-0 h-full w-full opacity-[0.06]" />
-      <div className="rise-in relative w-full max-w-xl border-2 border-alarm/40 bg-night-900/90 p-8 text-center">
-        <div className="stamp stamp-in absolute right-4 top-4 text-3xl text-alarm">DEBUNKED</div>
-        <div className="font-lcd text-sm tracking-[0.4em] text-alarm/80">HOLLOW CREEK GAZETTE · MORNING EDITION</div>
-        <h2 className="mt-2 font-type text-5xl leading-tight text-paper">"LOCAL WATCHER PHOTOS<br />TEN MOTH, ONE THUMB"</h2>
-        <p className="mx-auto mt-4 max-w-md font-mono2 text-[13px] leading-6 text-paper/75">
-          The county's faith in your vigil has run out. Someone has already taped a "MISSING: CREDIBILITY"
-          flyer to the Grange Hall door. The night keeps its secrets, and the porch light feels lonelier.
-        </p>
-        <div className="mt-5 flex justify-center gap-8 font-lcd text-2xl">
-          <div><span className="text-phos-300">{totalScore.toLocaleString()}</span><div className="text-sm text-paper/50">POINTS</div></div>
-          <div><span className="text-amber-hud">{night}</span><div className="text-sm text-paper/50">NIGHTS</div></div>
-          <div><span className="text-moon">{captures}</span><div className="text-sm text-paper/50">CAPTURES</div></div>
-        </div>
-        <div className="mt-7 flex justify-center gap-3">
-          <button className="btn-night text-2xl" onClick={onRetry}>↻ Try again</button>
-          <button className="btn-night btn-ghost" onClick={onTitle}>Porch</button>
-        </div>
       </div>
     </div>
   );

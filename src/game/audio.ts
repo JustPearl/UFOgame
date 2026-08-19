@@ -264,10 +264,6 @@ export class AudioMan {
     [392, 494, 587, 784].forEach((f, i) => this.blip(f, 0.5, "sine", 0.07, undefined, i * 0.16));
   }
 
-  gameOverSting() {
-    [330, 311, 233, 155].forEach((f, i) => this.blip(f, 0.7, "triangle", 0.1, f * 0.97, i * 0.24));
-  }
-
   destroy() {
     this.stopGeiger();
     if (this.cricketTimer) clearTimeout(this.cricketTimer);
